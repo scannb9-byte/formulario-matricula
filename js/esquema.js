@@ -193,6 +193,10 @@ const ESQUEMA = [
                 "v": "3 G",
                 "t": "3° MEDIO G"
               },
+               {
+                "v": "3 H",
+                "t": "3° MEDIO H"
+              },
               {
                 "v": "4 A",
                 "t": "4° MEDIO A"
