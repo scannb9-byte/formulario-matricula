@@ -21,6 +21,7 @@ const CONFIG = {
   URL_SITIO: 'https://scannb9-byte.github.io/formulario-matricula',
 
   // --- Institución ---
+  VERSION: 8,                          // versión del sistema: debe coincidir con js/esquema.js (CFG.version)
   ANIO: 2027,                          // año de la matrícula: cambia títulos, ficha, correos y 'Curso año anterior'
   LICEO_LINEA1: 'LICEO BICENTENARIO POLITÉCNICO',
   LICEO_LINEA2: '"CESÁREO AGUIRRE GOYENECHEA"',
@@ -69,7 +70,7 @@ const ROLES = {
 };
 
 /** Estados posibles de una pre-matrícula (los cambia el personal). */
-const ESTADOS = ['Pendiente', 'Matriculado', 'Anulado'];
+const ESTADOS = ['Pendiente', 'Matriculado', 'Retirado'];
 
 /**
  * Columnas de la hoja (el orden A..AU se mantiene igual al sistema anterior
@@ -92,11 +93,17 @@ const COLUMNAS = [
   // --- versión GitHub ---
   'letra',
   // --- versión 3 (salud y procedencia) ---
-  'tramoFonasa', 'isapre', 'alumnoAntiguo'
+  'tramoFonasa', 'isapre', 'alumnoAntiguo',
+  // --- versión 5 ---
+  'asignaturaElectiva',
+  // --- versión 7 ---
+  'pie', 'areaDomicilio', 'runApoderadoTitular', 'runApoderadoSuplente', 'aporteBoleta', 'aporteMonto',
+  // --- versión 8 (los registros anteriores quedan vacíos en esta columna) ---
+  'asignaturaArtistica'
 ];
 
 /** Columnas que el personal puede editar además de las del formulario. */
-const CAMPOS_INTERNOS = ['estado', 'nroMatricula', 'letra'];
+const CAMPOS_INTERNOS = ['estado', 'nroMatricula', 'letra', 'aporteBoleta', 'aporteMonto']; // solo los edita el personal
 
 /**
  * ESQUEMA DEL FORMULARIO (validación del servidor).
@@ -152,9 +159,24 @@ function esquemaFormulario_() {
           { key: 'cursoGestionPasada', label: 'Curso año anterior (' + (CONFIG.ANIO - 1) + ')', type: 'select', req: true, options: cursosPasados },
           { key: 'especialidad', label: 'Especialidad', type: 'select', req: true, especialidad: true,
             options: M(['Electricidad', 'Mecánica Industrial', 'Construcciones Metálicas', 'Mecánica Automotriz', 'Servicios de Hotelería']),
-            help: 'Solo para 3° y 4° Medio. En 1° y 2° queda "NO APLICA".' }
+            help: 'Solo para 3° y 4° Medio. En 1° y 2° queda "NO APLICA".' },
+          { key: 'asignaturaElectiva', label: 'Asignatura (3° y 4° Medio)', type: 'radio', req: true, cond: 'electivo',
+            options: ['RELIGIÓN', 'EDUCACIÓN FÍSICA'], help: 'En 3° y 4° Medio se elige entre Religión y Educación Física.' },
+          { key: 'asignaturaArtistica', label: 'Asignatura (1° y 2° Medio)', type: 'radio', req: true, cond: 'artistica',
+            options: ['ARTES VISUALES', 'MÚSICA'], help: 'En 1° y 2° Medio se elige entre Artes Visuales y Música.' },
+          { key: 'religion', label: 'Religión', type: 'select', req: true, bloq: 'religion', options: ['CATÓLICA', 'EVANGÉLICA'] }
         ]
-      }]
+      },
+      {
+          titulo: 'Procedencia del Estudiante',
+          campos: [
+            { key: 'alumnoAntiguo', label: 'Soy alumno antiguo del Liceo Bicentenario Politécnico Cesáreo Aguirre Goyenechea', type: 'checkbox', full: true },
+            { key: 'escuelaCalama', label: 'Escuela de procedencia (Calama)', type: 'select', req: true, full: true, cond: 'escuelaCalama', virtual: true, options: ESCUELAS_CALAMA,
+              help: 'Si su escuela no aparece, elija OTROS.' },
+            { key: 'procedenciaEscuela', label: 'Escuela / colegio de procedencia', type: 'text', req: true, full: true, cond: 'procedencia' },
+            { key: 'cursoRepetido', label: 'Curso que ha repetido (si aplica)', type: 'text', full: true, placeholder: 'Ej: 1° Medio. Déjelo en blanco si no ha repetido.' }
+          ]
+        }]
     },
     {
       paso: 'Estudiante', icono: 'person', secciones: [{
@@ -164,17 +186,18 @@ function esquemaFormulario_() {
           { key: 'apellidoMaterno', label: 'Apellido materno', type: 'text', req: true, nombre: true },
           { key: 'nombres', label: 'Nombres', type: 'text', req: true, nombre: true },
           { key: 'run', label: 'RUN o IPE (RUT provisorio)', type: 'rut', req: true, placeholder: '12345678-9', help: 'Sin puntos y con guion. Acepta RUT provisorio (IPE), ej: 100844317-K.' },
-          { key: 'genero', label: 'Género', type: 'select', req: true, options: M(['Masculino', 'Femenino', 'Otro']) },
+          { key: 'genero', label: '¿Con qué género te identificas?', type: 'select', req: true, options: M(['Masculino', 'Femenino', 'Otro']) },
           { key: 'fechaNacimiento', label: 'Fecha de nacimiento', type: 'date', req: true, nacimiento: true },
           { key: 'edad', label: 'Edad', type: 'number', req: true, readonly: true, help: 'Se calcula automáticamente.' },
           { key: 'lugarNacimiento', label: 'Lugar de nacimiento (comuna)', type: 'text', req: true },
           { key: 'pais', label: 'País', type: 'text', req: true, def: 'CHILE' },
           { key: 'nacionalidad', label: 'Nacionalidad', type: 'text', req: true, def: 'CHILENA' },
-          { key: 'religion', label: 'Religión', type: 'select', req: true, options: M(['Católica', 'Evangélica', 'Otra', 'Ninguna']) },
           { key: 'etnia', label: 'Pueblo originario / Etnia', type: 'select', req: true, options: M(['Ninguna', 'Mapuche', 'Aymara', 'Quechua', 'Atacameño (Lickanantay)', 'Diaguita', 'Colla', 'Rapa Nui', 'Otra']) },
           { key: 'celularEstudiante', label: 'Celular del estudiante', type: 'tel', req: true, placeholder: '9 1234 5678' },
           { key: 'correoEstudiante', label: 'Correo electrónico del estudiante', type: 'email', req: true },
-          { key: 'domicilioEstudiante', label: 'Domicilio del estudiante', type: 'text', req: true, full: true, placeholder: 'Calle, número, población/villa, comuna' }
+          { key: 'domicilioEstudiante', label: 'Domicilio del estudiante', type: 'text', req: true, full: true, placeholder: 'Calle, número, población/villa, comuna' },
+          { key: 'areaDomicilio', label: 'Ubicación del domicilio', type: 'radio', req: true, full: true, options: ['DENTRO DEL ÁREA URBANA', 'FUERA DEL ÁREA URBANA'],
+            help: 'Fuera del área urbana: sector rural, pueblos o localidades fuera de la ciudad.' }
         ]
       }]
     },
@@ -184,6 +207,7 @@ function esquemaFormulario_() {
           titulo: 'Apoderado Titular',
           campos: [
             { key: 'nombreApoderadoTitular', label: 'Nombre completo', type: 'text', req: true, full: true, nombre: true },
+            { key: 'runApoderadoTitular', label: 'RUN del apoderado titular', type: 'rut', req: true, placeholder: '12345678-9', help: 'Sin puntos y con guion.' },
             { key: 'correoApoderadoTitular', label: 'Correo electrónico', type: 'email', req: true, help: 'Aquí recibirá la confirmación de la pre-matrícula.' },
             { key: 'fonoApoderadoTitular', label: 'Teléfono', type: 'tel', req: true, placeholder: '9 1234 5678' },
             { key: 'profesionApoderado', label: 'Profesión u oficio del apoderado', type: 'text', full: true }
@@ -192,9 +216,10 @@ function esquemaFormulario_() {
         {
           titulo: 'Apoderado Suplente',
           copiar: { id: 'copiarSuplente', label: 'Mismos datos del apoderado titular',
-            pares: [['nombreApoderadoTitular', 'nombreApoderadoSuplente'], ['correoApoderadoTitular', 'correoApoderadoSuplente'], ['fonoApoderadoTitular', 'fonoApoderadoSuplente']] },
+            pares: [['nombreApoderadoTitular', 'nombreApoderadoSuplente'], ['runApoderadoTitular', 'runApoderadoSuplente'], ['correoApoderadoTitular', 'correoApoderadoSuplente'], ['fonoApoderadoTitular', 'fonoApoderadoSuplente']] },
           campos: [
             { key: 'nombreApoderadoSuplente', label: 'Nombre completo', type: 'text', req: true, full: true, nombre: true },
+            { key: 'runApoderadoSuplente', label: 'RUN del apoderado suplente', type: 'rut', req: true, placeholder: '12345678-9', help: 'Sin puntos y con guion.' },
             { key: 'correoApoderadoSuplente', label: 'Correo electrónico', type: 'email', req: true },
             { key: 'fonoApoderadoSuplente', label: 'Teléfono', type: 'tel', req: true, placeholder: '9 1234 5678' }
           ]
@@ -225,6 +250,7 @@ function esquemaFormulario_() {
           { key: 'beneficioJunaeb', label: '¿Beneficio JUNAEB?', type: 'select', req: true, options: SI_NO },
           { key: 'chileSolidario', label: '¿Chile Solidario?', type: 'select', req: true, options: SI_NO },
           { key: 'becaIndigena', label: '¿Beca Indígena?', type: 'select', req: true, options: SI_NO },
+          { key: 'pie', label: '¿Pertenece al PIE (Programa de Integración Escolar)?', type: 'select', req: true, options: SI_NO },
           { key: 'atencionSalud', label: 'Sistema de atención de salud', type: 'select', req: true, options: ['FONASA', 'ISAPRE', 'OTRO'] },
           { key: 'tramoFonasa', label: 'Tramo FONASA', type: 'select', req: true, cond: 'fonasa',
             options: [{ v: 'A', t: 'TRAMO A' }, { v: 'B', t: 'TRAMO B' }, { v: 'C', t: 'TRAMO C' }, { v: 'D', t: 'TRAMO D' }],
@@ -245,21 +271,14 @@ function esquemaFormulario_() {
             { key: 'contactoEmergencia', label: 'En caso de emergencia llamar a', type: 'text', req: true, nombre: true },
             { key: 'telefonoEmergencia', label: 'Teléfono de emergencia', type: 'tel', req: true, placeholder: '9 1234 5678' }
           ]
-        },
-        {
-          titulo: 'Información Académica',
-          campos: [
-            { key: 'alumnoAntiguo', label: 'Soy alumno antiguo del Liceo Bicentenario Politécnico Cesáreo Aguirre Goyenechea', type: 'checkbox', full: true },
-            { key: 'escuelaCalama', label: 'Escuela de procedencia (Calama)', type: 'select', req: true, full: true, cond: 'escuelaCalama', virtual: true, options: ESCUELAS_CALAMA,
-              help: 'Si su escuela no aparece, elija OTROS.' },
-            { key: 'procedenciaEscuela', label: 'Escuela / colegio de procedencia', type: 'text', req: true, full: true, cond: 'procedencia' },
-            { key: 'cursoRepetido', label: 'Curso que ha repetido (si aplica)', type: 'text', full: true, placeholder: 'Ej: 1° Medio. Déjelo en blanco si no ha repetido.' }
-          ]
         }
       ]
     }
   ];
 }
+
+/** Cursos que eligen Artes Visuales o Música (versión 8). */
+const CURSOS_CON_ARTISTICA = ['1°', '2°'];
 
 /** ¿Se muestra / exige este campo con los datos actuales? (misma regla en js/app.js) */
 function campoVisible_(c, d) {
@@ -268,8 +287,19 @@ function campoVisible_(c, d) {
     case 'isapre': return d.atencionSalud === 'ISAPRE';
     case 'escuelaCalama': return d.curso === '1°' && d.alumnoAntiguo !== 'SÍ';
     case 'procedencia': return !(d.curso === '1°' && d.alumnoAntiguo !== 'SÍ');
+    case 'electivo': return CONFIG.CURSOS_CON_ESPECIALIDAD.indexOf(d.curso) >= 0;
+    case 'artistica': return CURSOS_CON_ARTISTICA.indexOf(d.curso) >= 0;
   }
   return true;
+}
+
+/**
+ * ¿El campo está deshabilitado? (misma regla en js/app.js)
+ * Religión: en 3° y 4° Medio solo se elige si la asignatura es RELIGIÓN; con EDUCACIÓN FÍSICA queda "NO APLICA".
+ */
+function campoBloqueado_(c, d) {
+  if (c.bloq === 'religion') return CONFIG.CURSOS_CON_ESPECIALIDAD.indexOf(d.curso) >= 0 && d.asignaturaElectiva !== 'RELIGIÓN';
+  return false;
 }
 
 /** Lista plana de campos del formulario. */

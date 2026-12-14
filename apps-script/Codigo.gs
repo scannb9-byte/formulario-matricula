@@ -11,7 +11,8 @@
 // (Apps Script no la admite). La respuesta siempre es JSON.
 // ============================================================
 const ACCIONES = {
-  ping:              r => ({ ok: true, formularioAbierto: CONFIG.FORMULARIO_ABIERTO, anio: CONFIG.ANIO }),
+  ping:              r => ({ ok: true, formularioAbierto: CONFIG.FORMULARIO_ABIERTO, anio: CONFIG.ANIO, version: CONFIG.VERSION }),
+  verificarRun:      r => verificarRun(r.run),
   enviarFormulario:  r => enviarFormulario(r.datos),
   iniciarSesion:     r => iniciarSesion(r.usuario, r.password),
   cerrarSesion:      r => cerrarSesion(r.token),
@@ -87,8 +88,26 @@ function hojaRegistros_() {
   let sh = ss.getSheetByName(CONFIG.HOJA_REGISTROS);
   if (!sh) sh = ss.insertSheet(CONFIG.HOJA_REGISTROS);
   if (sh.getLastRow() === 0) crearEncabezados_(sh, COLUMNAS, '#1f4fa3');
+  else agregarColumnasNuevas_(sh);
   HOJA_REG_CACHE_ = sh;
   return sh;
+}
+
+/**
+ * Si la hoja tiene menos columnas que COLUMNAS (ej: recién se agregó 'asignaturaArtistica'),
+ * agrega al final solo los encabezados que faltan. No modifica ningún dato existente:
+ * los registros anteriores quedan con esas celdas vacías.
+ * Solo actúa si la última columna de la hoja coincide con la que espera el sistema.
+ */
+function agregarColumnasNuevas_(sh) {
+  const ult = sh.getLastColumn();
+  if (ult < 1 || ult >= COLUMNAS.length) return;
+  if (String(sh.getRange(1, ult).getValue()).trim() !== COLUMNAS[ult - 1]) return; // orden distinto: no tocar
+  const faltan = COLUMNAS.length - ult;
+  if (sh.getMaxColumns() < COLUMNAS.length) sh.insertColumnsAfter(sh.getMaxColumns(), COLUMNAS.length - sh.getMaxColumns());
+  sh.getRange(1, ult + 1, 1, faltan).setValues([COLUMNAS.slice(ult)])
+    .setFontWeight('bold').setBackground('#1f4fa3').setFontColor('#ffffff')
+    .setHorizontalAlignment('center').setVerticalAlignment('middle');
 }
 
 /** Escapa texto para HTML (correos). */
@@ -127,7 +146,11 @@ function filaAObjeto_(fila) {
   COLUMNAS.forEach((k, i) => {
     let v = fila[i];
     if (k === 'timestamp' || k === 'fechaModificacion') v = fmtFecha_(v, 'dd/MM/yyyy HH:mm');
-    else if (k === 'fechaMatricula' || k === 'fechaNacimiento') v = fmtFecha_(v, 'yyyy-MM-dd');
+    else if (k === 'fechaMatricula' || k === 'fechaNacimiento') {
+      // Acepta también fechas pegadas como texto: 15/03/2011 o 15-03-2011
+      const t = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/.exec(typeof v === 'string' ? v.trim() : '');
+      v = t ? t[3] + '-' + ('0' + t[2]).slice(-2) + '-' + ('0' + t[1]).slice(-2) : fmtFecha_(v, 'yyyy-MM-dd');
+    }
     else if (Object.prototype.toString.call(v) === '[object Date]') v = fmtFecha_(v);
     else v = (v === null || v === undefined) ? '' : String(v);
     o[k] = v;
@@ -258,6 +281,9 @@ function validarDatos_(entrada) {
   // Campos que no corresponden quedan vacíos
   campos.forEach(c => { if (c.cond && !campoVisible_(c, d) && !c.virtual) d[c.key] = ''; });
 
+  // Religión deshabilitada (3° y 4° Medio con Educación Física)
+  campos.forEach(c => { if (c.bloq && campoBloqueado_(c, d)) d[c.key] = d.asignaturaElectiva === 'EDUCACIÓN FÍSICA' ? 'NO APLICA' : ''; });
+
   // Procedencia: alumno antiguo → el liceo; 1° Medio nuevo → escuela elegida de la lista
   if (d.alumnoAntiguo === 'SÍ') d.procedenciaEscuela = CONFIG.NOMBRE_LICEO_PROCEDENCIA;
 
@@ -266,6 +292,7 @@ function validarDatos_(entrada) {
     if (c.key === 'edad') return;
     if (c.especialidad && !conEsp) return;
     if (c.cond && !campoVisible_(c, d)) return;
+    if (c.bloq && campoBloqueado_(c, d)) return;
     if (!v) { if (c.req) errores[c.key] = 'Campo obligatorio'; return; }
 
     if (c.options) {
@@ -335,6 +362,23 @@ function filaDesdeDatos_(d, extra) {
 // ============================================================
 // REGISTRO PÚBLICO
 // ============================================================
+/** Comprobación inmediata (al pulsar "Siguiente"): ¿el RUN es válido y ya tiene pre-matrícula? */
+function verificarRun(run) {
+  const r = normalizarRut_(run);
+  if (!r) return { ok: false, mensaje: 'RUN inválido (revise el dígito verificador)' };
+  if (!CONFIG.BLOQUEAR_RUN_DUPLICADO) return { ok: true, existe: false };
+  const sh = hojaRegistros_();
+  const n = sh.getLastRow();
+  if (n < 2) return { ok: true, existe: false };
+  const runs = sh.getRange(2, COLUMNAS.indexOf('run') + 1, n - 1, 1).getValues();
+  for (let i = 0; i < runs.length; i++) {
+    if (runs[i][0] && normalizarRut_(runs[i][0]) === r) {
+      return { ok: true, existe: true, mensaje: 'Este RUN ya tiene una pre-matrícula registrada. Si necesita corregir datos, comuníquese con el liceo.' };
+    }
+  }
+  return { ok: true, existe: false };
+}
+
 function enviarFormulario(datos) {
   try {
     if (datos && datos.website) return { ok: false, mensaje: 'Solicitud rechazada.' }; // trampa anti-bots
@@ -389,7 +433,8 @@ function registrarPreMatricula_(entrada) {
 
     const valores = filaDesdeDatos_(d, {
       timestamp: new Date(), numRegistro: num, estado: 'Pendiente', nroMatricula: '',
-      emailEnviado: CONFIG.EMAIL_HABILITADO ? 'Pendiente' : 'No', fechaModificacion: '', modificadoPor: '', letra: ''
+      emailEnviado: CONFIG.EMAIL_HABILITADO ? 'Pendiente' : 'No', fechaModificacion: '', modificadoPor: '', letra: '',
+      aporteBoleta: '', aporteMonto: ''   // solo los completa el personal
     });
     const fila = ultima + 1;
     sh.getRange(fila, 1, 1, valores.length).setValues([valores]);

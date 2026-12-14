@@ -47,6 +47,8 @@ function configurarSistema() {
   sh.getRange(2, COLUMNAS.indexOf('fechaMatricula') + 1, filasMax, 1).setNumberFormat('dd/mm/yyyy');
   sh.getRange(2, COLUMNAS.indexOf('fechaNacimiento') + 1, filasMax, 1).setNumberFormat('dd/mm/yyyy');
   sh.getRange(2, COLUMNAS.indexOf('fechaModificacion') + 1, filasMax, 1).setNumberFormat('dd/mm/yyyy hh:mm');
+  // Teléfonos, RUN y N° de matrícula como texto: así Sheets no los convierte en fórmula o número al pegar
+  COLUMNAS_TEXTO.forEach(k => sh.getRange(2, COLUMNAS.indexOf(k) + 1, filasMax, 1).setNumberFormat('@'));
   sh.autoResizeColumns(1, COLUMNAS.length);
 
   // 4) Hojas auxiliares
@@ -100,10 +102,16 @@ function migrarDatosV3_(sh) {
       if (sinTocar.indexOf(k) >= 0 || typeof f[i] !== 'string') return;
       f[i] = f[i].toUpperCase();
     });
+    if (f[col('estado')] === 'Anulado') f[col('estado')] = 'Retirado';   // versión 7
     const dom = claveOpcion_(f[col('tipoDomicilio')]);
     if (dom === 'CEDIDO' || dom === 'ALLEGADO') f[col('tipoDomicilio')] = 'OTROS';
     if (!f[col('profesionPadre')]) f[col('profesionPadre')] = 'NO APLICA';
     if (!f[col('profesionMadre')]) f[col('profesionMadre')] = 'NO APLICA';
+    // Versión 5: en 3° y 4° Medio, religión católica/evangélica → asignatura RELIGIÓN (el resto lo completa el liceo)
+    if (!f[col('asignaturaElectiva')] && CONFIG.CURSOS_CON_ESPECIALIDAD.indexOf(String(f[col('curso')])) >= 0) {
+      const rel = claveOpcion_(f[col('religion')]);
+      if (rel === 'CATOLICA' || rel === 'EVANGELICA') f[col('asignaturaElectiva')] = 'RELIGIÓN';
+    }
     if (!f[col('alumnoAntiguo')]) {
       const proc = claveOpcion_(f[col('procedenciaEscuela')]);
       f[col('alumnoAntiguo')] = (proc === liceo || proc.indexOf('CESAREO AGUIRRE') >= 0) ? 'SÍ' : 'NO';
@@ -112,6 +120,42 @@ function migrarDatosV3_(sh) {
   });
   if (cambiados) rango.setValues(filas);
   return cambiados;
+}
+
+const COLUMNAS_TELEFONO = ['celularEstudiante', 'fonoApoderadoTitular', 'fonoApoderadoSuplente', 'telefonoEmergencia'];
+const COLUMNAS_TEXTO = COLUMNAS_TELEFONO.concat(['run', 'nroMatricula', 'runApoderadoTitular', 'runApoderadoSuplente', 'aporteBoleta']);
+
+/**
+ * Repara teléfonos que Google Sheets convirtió en fórmula al pegar (ej: "=+56 9 3006 4251" → #ERROR!)
+ * o en número (56930064251). Los deja como texto con el formato +56 9 XXXX XXXX.
+ * Se puede ejecutar las veces que sea necesario.
+ */
+function repararTelefonos() {
+  const sh = hojaRegistros_();
+  const n = sh.getLastRow();
+  if (n < 2) { Logger.log('No hay registros.'); return; }
+  let reparados = 0;
+  const pendientes = [];
+  COLUMNAS_TELEFONO.forEach(k => {
+    const col = COLUMNAS.indexOf(k) + 1;
+    const rango = sh.getRange(2, col, n - 1, 1);
+    const formulas = rango.getFormulas();
+    const valores = rango.getValues();
+    const nuevos = valores.map((v, i) => {
+      const f = formulas[i][0];
+      const original = f ? String(f).replace(/^=/, '') : v[0];
+      if (original === '' || original === null) return [''];
+      const norm = normalizarFono_(original);
+      if (!norm) { pendientes.push(letraColumna_(col) + (i + 2) + ' (' + k + '): "' + original + '"'); return [String(original)]; }
+      if (f || norm !== String(v[0])) reparados++;
+      return [norm];
+    });
+    rango.setNumberFormat('@');
+    rango.setValues(nuevos);
+  });
+  SpreadsheetApp.flush();
+  Logger.log('✅ Teléfonos reparados: ' + reparados);
+  if (pendientes.length) Logger.log('⚠ No se pudieron interpretar ' + pendientes.length + ' (revíselos a mano):\n' + pendientes.slice(0, 50).join('\n'));
 }
 
 /** Letra de columna de la hoja (1 → A, 27 → AA). */

@@ -61,9 +61,15 @@ function actualizarRegistro(token, num, datos) {
       const estado = ESTADOS.indexOf(datos.estado) >= 0 ? datos.estado : actual.estado;
       const nroMatricula = nroMatriculaPara_(sh, estado, datos.nroMatricula === undefined ? actual.nroMatricula : datos.nroMatricula);
       const letra = datos.letra === undefined ? actual.letra : (CONFIG.LETRAS.indexOf(datos.letra) >= 0 ? datos.letra : '');
+      // Aporte voluntario (solo personal): N° de boleta y monto en pesos
+      const boleta = datos.aporteBoleta === undefined ? actual.aporteBoleta : String(datos.aporteBoleta).trim().toUpperCase().slice(0, 20);
+      let monto = datos.aporteMonto === undefined ? actual.aporteMonto : String(datos.aporteMonto).replace(/[$.\s]/g, '').trim();
+      if (monto !== '' && !/^\d{1,9}$/.test(String(monto))) return { ok: false, errores: { aporteMonto: 'Monto inválido (solo números, sin puntos)' }, mensaje: 'Revise el monto del aporte.' };
+      if (monto !== '' && !boleta) return { ok: false, errores: { aporteBoleta: 'Ingrese el N° de boleta' }, mensaje: 'Falta el N° de boleta del aporte.' };
       const valores = filaDesdeDatos_(v.datos, {
         timestamp: filaActual[0], numRegistro: Number(num), estado: estado, nroMatricula: nroMatricula,
-        emailEnviado: actual.emailEnviado, fechaModificacion: new Date(), modificadoPor: ses.usuario, letra: letra
+        emailEnviado: actual.emailEnviado, fechaModificacion: new Date(), modificadoPor: ses.usuario, letra: letra,
+        aporteBoleta: boleta, aporteMonto: monto === '' ? '' : Number(monto)
       });
       sh.getRange(fila, 1, 1, valores.length).setValues([valores]);
       registro = filaAObjeto_(valores);
