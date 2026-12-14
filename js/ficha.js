@@ -152,7 +152,9 @@ function fichaPartes_(r) {
     + '</tr><tr><td colspan="6" style="height:6pt;"></td></tr><tr>'
     + caja('Curso año ' + (anio - 1), esc_(etiquetaOpcion('cursoGestionPasada', r.cursoGestionPasada || '')), 'color:' + P.texto + ';', 10.5) + sep
     + caja('Curso ' + anio, cursoTxt, 'background:' + P.azul + ';border:1pt solid ' + P.azul + ';color:#ffffff;', 13) + sep
-    + caja('Especialidad', v('especialidad'), 'color:' + P.texto + ';', 10.5)
+    + (r.curso === '1°' || r.curso === '2°'
+      ? caja('Artes Visuales / Música', v('asignaturaArtistica'), 'color:' + P.texto + ';', 10.5)
+      : caja('Especialidad', v('especialidad'), 'color:' + P.texto + ';', 10.5))
     + '<td></td></tr>', 'margin-top:12pt;border-collapse:separate;');
 
   a += seccion('1', 'DATOS DEL ESTUDIANTE');

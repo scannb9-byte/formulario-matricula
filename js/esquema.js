@@ -14,7 +14,7 @@ const CFG = {
   ],
   "edadMin": 11,
   "edadMax": 25,
-  "version": 7,
+  "version": 8,
   "letras": [
     "A",
     "B",
@@ -253,6 +253,18 @@ const ESQUEMA = [
               "EDUCACIÓN FÍSICA"
             ],
             "help": "En 3° y 4° Medio se elige entre Religión y Educación Física."
+          },
+          {
+            "key": "asignaturaArtistica",
+            "label": "Asignatura (1° y 2° Medio)",
+            "type": "radio",
+            "req": true,
+            "cond": "artistica",
+            "options": [
+              "ARTES VISUALES",
+              "MÚSICA"
+            ],
+            "help": "En 1° y 2° Medio se elige entre Artes Visuales y Música."
           },
           {
             "key": "religion",

@@ -30,10 +30,13 @@ const DIMENSIONES = [
   { k: 'nacionalidad', t: 'Nacionalidad', val: r => esChileno(r) ? 'CHILENA' : vEst(r.nacionalidad), top: 8 },
   { k: 'extranjero', t: 'Chilenos y extranjeros', val: r => esChileno(r) ? 'CHILENOS' : 'EXTRANJEROS', orden: () => ['CHILENOS', 'EXTRANJEROS'] },
   { k: 'pais', t: 'País de nacimiento', val: r => vEst(r.pais), top: 8 },
-  { k: 'religion', t: 'Religión', val: r => r.asignaturaElectiva === 'EDUCACIÓN FÍSICA' ? 'NO APLICA (ED. FÍSICA)' : vEst(r.religion),
-    orden: () => ['CATÓLICA', 'EVANGÉLICA', 'NINGUNA', 'NO APLICA (ED. FÍSICA)'] },
+  // Religión: solo Católica y Evangélica (Ed. Física, Ninguna, Otra y vacíos no entran; el % es sobre ambas)
+  { k: 'religion', t: 'Religión', val: r => { const x = claveOp(r.religion); return x === 'CATOLICA' ? 'CATÓLICA' : x === 'EVANGELICA' ? 'EVANGÉLICA' : null; },
+    orden: () => ['CATÓLICA', 'EVANGÉLICA'] },
   { k: 'asignaturaElectiva', t: 'Religión o Ed. Física (3° y 4°)', val: r => conEspecialidad(r.curso) ? vEst(r.asignaturaElectiva) : null,
     orden: () => ['RELIGIÓN', 'EDUCACIÓN FÍSICA'] },
+  { k: 'asignaturaArtistica', t: 'Artes Visuales o Música (1° y 2°)', val: r => (r.curso === '1°' || r.curso === '2°') ? vEst(r.asignaturaArtistica) : null,
+    orden: () => ['ARTES VISUALES', 'MÚSICA', SIN_INFO] },
   { k: 'etnia', t: 'Pueblo originario / etnia', val: r => vEst(r.etnia) },
   { k: 'atencionSalud', t: 'Sistema de salud', val: r => vEst(r.atencionSalud), orden: () => ['FONASA', 'ISAPRE', 'OTRO'] },
   { k: 'tramoFonasa', t: 'Tramo FONASA', val: r => r.atencionSalud === 'FONASA' ? (r.tramoFonasa ? 'TRAMO ' + r.tramoFonasa : SIN_INFO) : null,
@@ -41,7 +44,7 @@ const DIMENSIONES = [
   { k: 'isapre', t: 'Isapre', val: r => r.atencionSalud === 'ISAPRE' ? vEst(r.isapre) : null },
   { k: 'pie', t: 'PIE (Programa de Integración Escolar)', val: r => vEst(r.pie), orden: () => ['SÍ', 'NO'] },
   { k: 'areaDomicilio', t: 'Ubicación del domicilio', val: r => vEst(r.areaDomicilio), orden: () => ['DENTRO DEL ÁREA URBANA', 'FUERA DEL ÁREA URBANA'] },
-  { k: 'aporte', t: 'Aporte voluntario', val: r => r.aporteMonto || r.aporteBoleta ? 'CON APORTE' : 'SIN APORTE', orden: () => ['CON APORTE', 'SIN APORTE'] },
+  { k: 'aporte', t: 'Aporte voluntario', val: r => montoAporte(r) || r.aporteBoleta ? 'CON APORTE' : 'SIN APORTE', orden: () => ['CON APORTE', 'SIN APORTE'] },
   { k: 'cuidados', t: 'Cuidados especiales de salud', val: r => r.cuidadosEspeciales ? 'DECLARA' : 'NO DECLARA', orden: () => ['DECLARA', 'NO DECLARA'] },
   { k: 'medicamentos', t: 'Medicamentos contraindicados', val: r => r.medicamentosContraindicados ? 'DECLARA' : 'NO DECLARA', orden: () => ['DECLARA', 'NO DECLARA'] },
   { k: 'beneficioJunaeb', t: 'Beneficio JUNAEB', val: r => vEst(r.beneficioJunaeb), orden: () => ['SÍ', 'NO'] },
@@ -58,7 +61,7 @@ const DIMENSIONES = [
 const DIM = {}; DIMENSIONES.forEach(d => DIM[d.k] = d);
 
 // Tarjetas de gráficos del tablero (en este orden)
-const GRAFICOS = ['extranjero', 'nacionalidad', 'genero', 'edad', 'religion', 'asignaturaElectiva', 'etnia', 'especialidad', 'atencionSalud', 'tramoFonasa',
+const GRAFICOS = ['extranjero', 'nacionalidad', 'genero', 'edad', 'religion', 'asignaturaElectiva', 'asignaturaArtistica', 'etnia', 'especialidad', 'atencionSalud', 'tramoFonasa',
   'isapre', 'pie', 'BENEFICIOS', 'situacionEconomica', 'tipoDomicilio', 'areaDomicilio', 'personaConQuienVive', 'alumnoAntiguo', 'procedenciaEscuela', 'cuidados', 'aporte', 'cursoLetra'];
 const BENEFICIOS = ['beneficioJunaeb', 'subsidioUnicoFamiliar', 'chileSolidario', 'becaIndigena'];
 
@@ -95,6 +98,9 @@ function agrupar(regs, dimK) {
   return grupos;
 }
 
+/** Monto del aporte como número (tolera "$25.000" escrito a mano en la planilla). */
+function montoAporte(r) { return Number(String(r.aporteMonto == null ? '' : r.aporteMonto).replace(/[^\d]/g, '')) || 0; }
+
 function pct(n, t) { return t ? Math.round(n / t * 1000) / 10 : 0; }
 function fmtPct(n, t) { return String(pct(n, t)).replace('.', ',') + '%'; }
 
@@ -129,8 +135,9 @@ function renderEstadisticas() {
     { t: 'Beneficio JUNAEB', n: cuenta(r => claveOp(r.beneficioJunaeb) === 'SI'), dim: 'beneficioJunaeb', val: 'SÍ' },
     { t: 'Estudiantes PIE', n: cuenta(r => claveOp(r.pie) === 'SI'), dim: 'pie', val: 'SÍ' },
     { t: 'Cuidados de salud', n: cuenta(r => !!r.cuidadosEspeciales), dim: 'cuidados', val: 'DECLARA' },
-    { t: 'Aporte voluntario', n: '$' + regs.reduce((s, r) => s + (Number(r.aporteMonto) || 0), 0).toLocaleString('es-CL'), dim: 'aporte', val: 'CON APORTE',
-      sub: cuenta(r => r.aporteMonto || r.aporteBoleta) + ' aportes' }
+    // Total recaudado: SIEMPRE sobre todos los registros (no depende de filtros ni del usuario)
+    { t: 'Aporte voluntario (total)', n: '$' + S.registros.reduce((s, r) => s + montoAporte(r), 0).toLocaleString('es-CL'), dim: 'aporte', val: 'CON APORTE',
+      sub: S.registros.filter(r => montoAporte(r) || r.aporteBoleta).length + ' aportes registrados' }
   ];
   $('#est-kpis').innerHTML = kpis.map((k, i) =>
     '<button class="card kpi" onclick="irAReporte(\'' + k.dim + '\',\'' + esc(k.val || '') + '\')" title="Ver reporte">' +
@@ -161,7 +168,7 @@ function tarjetaDim(regs, k) {
     filas = grupos.slice(0, d.top).concat([{ g: 'OTROS (' + resto.length + ')', n: resto.reduce((s, g) => s + g.n, 0), otros: true }]);
   }
   const max = Math.max(0, ...filas.map(g => g.n));
-  const nota = k === 'tramoFonasa' ? 'Solo estudiantes en FONASA' : k === 'isapre' ? 'Solo estudiantes en ISAPRE' : (k === 'especialidad' || k === 'asignaturaElectiva') ? 'Solo 3° y 4° Medio' : '';
+  const nota = k === 'tramoFonasa' ? 'Solo estudiantes en FONASA' : k === 'isapre' ? 'Solo estudiantes en ISAPRE' : (k === 'especialidad' || k === 'asignaturaElectiva') ? 'Solo 3° y 4° Medio' : k === 'asignaturaArtistica' ? 'Solo 1° y 2° Medio' : k === 'religion' ? 'Solo Católica y Evangélica' : '';
   const cuerpo = filas.length
     ? filas.map(g => filaBarra(g.g, g.n, base, max, g.otros ? 'irAReporte(\'' + k + '\',\'\')' : 'irAReporte(\'' + k + '\',' + JSON.stringify(g.g).replace(/"/g, '&quot;') + ')')).join('')
     : '<div class="eb-vacio">Sin datos con los filtros actuales</div>';
@@ -287,7 +294,7 @@ function columnaDetalle(dimK) {
     case 'extranjero': case 'nacionalidad': case 'pais': return { t: 'Nacionalidad / país', v: r => [r.nacionalidad, r.pais].filter(Boolean).join(' · ') };
     case 'atencionSalud': case 'tramoFonasa': case 'isapre': return { t: 'Salud', v: r => saludTexto(r) };
     case 'procedenciaEscuela': case 'alumnoAntiguo': return { t: 'Procedencia', v: r => r.procedenciaEscuela };
-    case 'aporte': return { t: 'Boleta / monto', v: r => (r.aporteBoleta ? 'N° ' + r.aporteBoleta : '') + (r.aporteMonto ? ' · $' + Number(r.aporteMonto).toLocaleString('es-CL') : '') };
+    case 'aporte': return { t: 'Boleta / monto', v: r => (r.aporteBoleta ? 'N° ' + r.aporteBoleta : '') + (montoAporte(r) ? ' · $' + montoAporte(r).toLocaleString('es-CL') : '') };
     case 'areaDomicilio': return { t: 'Domicilio', v: r => r.domicilioEstudiante };
   }
   return null;
@@ -333,7 +340,7 @@ function imprimirInformeGeneral() {
     ['Alumnos nuevos', c(r => r.alumnoAntiguo !== 'SÍ')], ['FONASA', c(r => r.atencionSalud === 'FONASA')], ['Beneficio JUNAEB', c(r => claveOp(r.beneficioJunaeb) === 'SI')],
     ['Cuidados de salud', c(r => !!r.cuidadosEspeciales)], ['Matriculados', c(r => r.estado === 'Matriculado')]];
   let cuerpo = '<div class="kpis">' + kp.map(k => '<div class="kpi"><div class="k">' + k[0] + '</div><div class="v">' + k[1] + '</div><div class="s">' + (k[2] === '' ? 'total considerado' : fmtPct(k[1], t)) + '</div></div>').join('') + '</div>';
-  const dims = ['curso', 'cursoLetra', 'especialidad', 'genero', 'edad', 'extranjero', 'nacionalidad', 'pais', 'religion', 'asignaturaElectiva', 'etnia', 'atencionSalud', 'tramoFonasa', 'isapre',
+  const dims = ['curso', 'cursoLetra', 'especialidad', 'genero', 'edad', 'extranjero', 'nacionalidad', 'pais', 'religion', 'asignaturaElectiva', 'asignaturaArtistica', 'etnia', 'atencionSalud', 'tramoFonasa', 'isapre',
     'beneficioJunaeb', 'subsidioUnicoFamiliar', 'chileSolidario', 'becaIndigena', 'pie', 'situacionEconomica', 'tipoDomicilio', 'areaDomicilio', 'personaConQuienVive', 'alumnoAntiguo', 'cuidados', 'medicamentos', 'aporte', 'estado'];
   cuerpo += '<div class="cols">' + dims.map(k => {
     let g = agrupar(regs, k); const base = g.reduce((s, x) => s + x.n, 0);
