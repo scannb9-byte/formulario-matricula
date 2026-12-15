@@ -145,7 +145,7 @@ function esquemaFormulario_() {
   const M = a => a.map(x => typeof x === 'string' ? x.toUpperCase() : x);
   const SI_NO = ['SÍ', 'NO'];
   const cursosPasados = [{ v: '8°', t: '8° BÁSICO' }];
-  const letras = { 1: 'ABCDEFGH', 2: 'ABCDEFGH', 3: 'ABCDEFG', 4: 'ABCDEFGH' };
+  const letras = { 1: 'ABCDEFGH', 2: 'ABCDEFGH', 3: 'ABCDEFGH', 4: 'ABCDEFGH' };
   [1, 2, 3, 4].forEach(n => letras[n].split('').forEach(l => cursosPasados.push({ v: n + ' ' + l, t: n + '° MEDIO ' + l })));
 
   return [
