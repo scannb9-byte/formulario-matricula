@@ -520,7 +520,7 @@ function abrirModal(o){
   modalFijo=!!o.fijo;
   $('#modal-raiz').innerHTML='<div class="modal-fondo" onclick="if(event.target===this)cerrarModal()"><div class="modal'+(o.ancho?' ancho':'')+'" role="dialog" aria-modal="true">'+
     '<div class="modal-cab"><h3>'+o.titulo+'</h3>'+(o.fijo?'':'<button class="btn-ico" onclick="cerrarModal()" aria-label="Cerrar"><span data-i="x"></span></button>')+'</div>'+
-    '<div class="modal-cuerpo">'+o.cuerpo+'</div>'+(o.pie?'<div class="modal-pie">'+o.pie+'</div>':'')+'</div></div>';
+    '<div class="modal-cuerpo">'+o.cuerpo+'</div>'+(o.pie?'<div class="modal-pie'+(o.pieFijo?' fijo':'')+'">'+o.pie+'</div>':'')+'</div></div>';
   document.body.style.overflow='hidden';pintarIconos($('#modal-raiz'));
   return $('#modal-raiz .modal');
 }
@@ -797,7 +797,7 @@ function editarRegistro(n){
     '<div class="campo"><label for="e-aporteBoleta">Aporte voluntario · N° de boleta</label><input class="control" id="e-aporteBoleta" maxlength="20" value="'+esc(d.aporteBoleta)+'" placeholder="Ej: 10234"><span class="msg-error"></span></div>'+
     '<div class="campo"><label for="e-aporteMonto">Aporte voluntario · Monto ($)</label><input class="control" id="e-aporteMonto" inputmode="numeric" maxlength="12" value="'+esc(d.aporteMonto)+'" placeholder="Ej: 25000"><span class="msg-error"></span><span class="ayuda">Solo números, sin puntos. Déjelo en blanco si no hubo aporte.</span></div>'+
     '</div></div>';
-  abrirModal({titulo:'Editar pre-matrícula N° '+esc(d.numRegistro),ancho:true,
+  abrirModal({titulo:'Editar pre-matrícula N° '+esc(d.numRegistro),ancho:true,pieFijo:true,
     cuerpo:'<form id="form-editar" novalidate>'+internos+ESQUEMA.map(p=>p.secciones.map(s=>htmlSeccion(s,'e-')).join('')).join('')+'<div class="aviso err oculto" id="ed-err" style="margin-top:16px"></div></form>',
     pie:'<button class="btn btn-sec" onclick="cerrarModal()">Cancelar</button><button class="btn btn-pri" id="ed-ok"><span data-i="check"></span>Guardar cambios</button>'});
   const FE=new Formulario($('#form-editar'),'e-');
@@ -810,7 +810,9 @@ function editarRegistro(n){
     cargando(true,'Guardando…');
     api('actualizarRegistro',S.token,n,datos).then(res=>{
       cargando(false);
-      if(!res.ok){if(res.errores)Object.keys(res.errores).forEach(k=>FE.marcar(k,res.errores[k]));const er=$('#ed-err');er.textContent=res.mensaje;er.classList.remove('oculto');return;}
+      if(!res.ok){if(res.errores)Object.keys(res.errores).forEach(k=>FE.marcar(k,res.errores[k]));const er=$('#ed-err');er.textContent=res.mensaje;er.classList.remove('oculto');
+        // Lleva al primer campo rechazado por el servidor (o al mensaje, si no hay campo)
+        const k=res.errores&&Object.keys(res.errores)[0];((k&&(FE.el(k)||$('#e-'+k)))||er).scrollIntoView({behavior:'smooth',block:'center'});toast(res.mensaje,'err');return;}
       const nuevo=desdeFila(COLUMNAS_REG,res.registro),i=S.registros.findIndex(x=>x.numRegistro===String(n));
       if(i>=0)S.registros[i]=nuevo;
       cerrarModal();toast('Registro N° '+n+' actualizado.'+(nuevo.nroMatricula&&nuevo.nroMatricula!==d.nroMatricula?' N° de matrícula: '+nuevo.nroMatricula:''),'ok');calcularStats();filtrar(true);
