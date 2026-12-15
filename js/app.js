@@ -641,6 +641,13 @@ function llenarFiltros(){
   $$('.tabla th[data-o]').forEach(th=>th.addEventListener('click',()=>{const k=th.dataset.o;S.orden=S.orden.k===k?{k:k,dir:-S.orden.dir}:{k:k,dir:1};filtrar(true);}));
 }
 function sinTildes(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();}
+/** Orden elegido en el encabezado de la tabla (pantalla e impresión usan el mismo). Los empates van por apellido. */
+function ordenTabla(a,b){
+  const k=S.orden.k,d=S.orden.dir;let x=a[k],y=b[k];
+  if(k==='numRegistro'){x=+x;y=+y;}else{x=sinTildes(x);y=sinTildes(y);}
+  if(x!==y)return (x>y?1:-1)*d;
+  x=sinTildes(a.nombre);y=sinTildes(b.nombre);return x>y?1:x<y?-1:0;
+}
 function filtrar(mantenerPagina){
   const q=sinTildes($('#flt-buscar').value.trim()),qr=q.replace(/[^0-9k]/g,'');
   const fc=$('#flt-curso').value,fl=$('#flt-letra').value,fe=$('#flt-esp').value,fs=$('#flt-estado').value;
@@ -651,7 +658,7 @@ function filtrar(mantenerPagina){
     return sinTildes(r.nombre+' '+r.apoderado+' '+r.correo+' '+r.numRegistro+' '+r.nroMatricula).indexOf(q)>=0||(qr.length>=4&&sinTildes(r.run).replace(/[^0-9k]/g,'').indexOf(qr)>=0);
   });
   const k=S.orden.k,d=S.orden.dir;
-  S.filtrados.sort((a,b)=>{let x=a[k],y=b[k];if(k==='numRegistro'){x=+x;y=+y;}else{x=sinTildes(x);y=sinTildes(y);}return (x>y?1:x<y?-1:0)*d;});
+  S.filtrados.sort(ordenTabla);
   $$('.tabla th[data-o]').forEach(th=>{th.textContent=th.textContent.replace(/ [▲▼]$/,'');if(th.dataset.o===k)th.textContent+=d>0?' ▲':' ▼';});
   if(!mantenerPagina)S.pagina=1;
   pintarTabla();
@@ -708,16 +715,21 @@ function regLocal(n){return S.registros.filter(r=>r.numRegistro===String(n))[0];
 
 // ---------- Selección múltiple ----------
 function seleccionar(n,on){if(on)S.sel.add(String(n));else S.sel.delete(String(n));pintarTabla();}
-function seleccionarTodos(on){if(on)S.filtrados.forEach(r=>S.sel.add(r.numRegistro));else S.filtrados.forEach(r=>S.sel.delete(r.numRegistro));pintarTabla();}
+/** Registros que se ven en la página actual de la tabla. */
+function registrosPagina(){const ini=(S.pagina-1)*S.porPagina;return S.filtrados.slice(ini,ini+S.porPagina);}
+/** Casilla del encabezado: marca o desmarca solo la página actual. */
+function seleccionarTodos(on){registrosPagina().forEach(r=>{if(on)S.sel.add(r.numRegistro);else S.sel.delete(r.numRegistro);});pintarTabla();}
 function limpiarSeleccion(){S.sel.clear();pintarTabla();}
-function seleccionados(){return S.registros.filter(r=>S.sel.has(r.numRegistro)).sort((a,b)=>sinTildes(a.apellidoPaterno+a.apellidoMaterno+a.nombres)>sinTildes(b.apellidoPaterno+b.apellidoMaterno+b.nombres)?1:-1);}
+/** Registros marcados, en el orden elegido en la tabla. */
+function seleccionados(){return S.registros.filter(r=>S.sel.has(r.numRegistro)).sort(ordenTabla);}
 function pintarSeleccion(){
   const n=S.sel.size,bar=$('#barra-sel');
   bar.classList.toggle('oculto',!n);
   $('#sel-info').textContent=n+(n===1?' registro seleccionado':' registros seleccionados');
   $('#sel-letra-grupo').classList.toggle('oculto',!puede('editar'));
-  const st=$('#sel-todos');const enFiltro=S.filtrados.filter(r=>S.sel.has(r.numRegistro)).length;
-  st.checked=S.filtrados.length>0&&enFiltro===S.filtrados.length;st.indeterminate=enFiltro>0&&enFiltro<S.filtrados.length;
+  const st=$('#sel-todos'),pag=registrosPagina(),enPag=pag.filter(r=>S.sel.has(r.numRegistro)).length;
+  st.title='Seleccionar los registros de esta página';
+  st.checked=pag.length>0&&enPag===pag.length;st.indeterminate=enPag>0&&enPag<pag.length;
   pintarIconos(bar);
 }
 
@@ -851,12 +863,13 @@ function tituloFiltros(){
   if(fe)t+=' · '+fe;if(fs)t+=' · '+fs;
   return t+' '+CFG.anio;
 }
+/** Imprime los registros marcados; si no hay ninguno marcado, todos los filtrados. Siempre en el orden de la tabla. */
 function imprimirNomina(){
-  if(!S.filtrados.length)return toast('No hay registros para imprimir con los filtros actuales.','err');
-  const regs=S.filtrados.slice().sort((a,b)=>{
-    const x=(a.curso||'')+(a.letra||'~')+sinTildes(a.apellidoPaterno+' '+a.apellidoMaterno+' '+a.nombres),y=(b.curso||'')+(b.letra||'~')+sinTildes(b.apellidoPaterno+' '+b.apellidoMaterno+' '+b.nombres);
-    return x>y?1:x<y?-1:0;});
-  imprimirHTML(documentoNomina(regs,tituloFiltros()));
+  const marcados=seleccionados(),regs=marcados.length?marcados:S.filtrados.slice().sort(ordenTabla);
+  if(!regs.length)return toast('No hay registros para imprimir con los filtros actuales.','err');
+  // Si hay marcados que no cumplen los filtros actuales, el título no menciona esos filtros.
+  const fuera=regs.some(r=>S.filtrados.indexOf(r)<0);
+  imprimirHTML(documentoNomina(regs,fuera?'Nómina '+CFG.anio:tituloFiltros()));
 }
 function reenviar(n){
   const r=regLocal(n);
