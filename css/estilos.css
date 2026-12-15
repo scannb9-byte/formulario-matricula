@@ -209,6 +209,9 @@ select.estado-sel{height:30px;font-size:12.5px;border-radius:999px;padding:0 28p
 .modal-cab h3{font-size:18px}
 .modal-cuerpo{padding:22px}
 .modal-pie{display:flex;justify-content:flex-end;gap:10px;padding:16px 22px;border-top:1px solid var(--borde);background:#fafbfd;border-radius:0 0 16px 16px;flex-wrap:wrap}
+/* Editar pre-matrícula: Cancelar / Guardar cambios siempre a la vista */
+.modal-pie.fijo{position:sticky;bottom:-4vh;z-index:5;box-shadow:0 -6px 16px rgba(15,23,42,.10)}
+body:has(.modal-pie.fijo) #toasts{bottom:92px} /* los avisos no tapan los botones */
 @keyframes fade{from{opacity:0}} @keyframes sube{from{transform:translateY(12px);opacity:0}}
 
 /* ---------- Toast / carga ---------- */
@@ -265,7 +268,7 @@ select.estado-sel{height:30px;font-size:12.5px;border-radius:999px;padding:0 28p
   .tabla .acc{justify-content:flex-end;flex-wrap:wrap}
   .modal-fondo{padding:0}
   .modal{border-radius:0;min-height:100vh}
-  .modal-pie{border-radius:0;position:sticky;bottom:0}
+  .modal-pie,.modal-pie.fijo{border-radius:0;position:sticky;bottom:0}
   .exito{margin:16px auto;padding:28px 18px}
 }
 @media (min-width:761px){.barra-progreso{display:none}}
